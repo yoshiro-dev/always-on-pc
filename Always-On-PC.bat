@@ -125,6 +125,39 @@ function Componentes {
   $null = Tecla
 }
 
+$historial = Join-Path $env:APPDATA 'AlwaysOnPC-historial.csv'
+
+function IniciarRegistro($modo) {
+  $script:previo = @()
+  if (Test-Path $historial) { $script:previo = @(Import-Csv $historial | Select-Object -Last 499) }
+  $script:inicio = Get-Date
+  $script:modo = $modo
+  Registrar
+}
+
+function Registrar {
+  $ahora = Get-Date
+  $d = $ahora - $script:inicio
+  $fila = [pscustomobject]@{
+    Inicio = $script:inicio.ToString('yyyy-MM-dd HH:mm')
+    Fin = $ahora.ToString('yyyy-MM-dd HH:mm')
+    Duracion = '{0:00}:{1:00}:{2:00}' -f [math]::Floor($d.TotalHours), $d.Minutes, $d.Seconds
+    Modo = $script:modo
+  }
+  try { @($script:previo) + $fila | Export-Csv $historial -NoTypeInformation -Encoding UTF8 } catch {}
+  $script:guardado = $ahora
+}
+
+function VerHistorial {
+  Tema
+  Write-Host "HISTORIAL (últimas 20 sesiones)`n"
+  if (Test-Path $historial) { Import-Csv $historial | Select-Object -Last 20 | Format-Table -AutoSize | Out-Host }
+  else { Write-Host 'Todavía no hay sesiones.' }
+  Write-Host "Archivo: $historial"
+  Write-Host 'Pulsa una tecla para volver.'
+  $null = Tecla
+}
+
 function SinLimite {
   Tema
   $flags = [uint32]2147483649
@@ -134,6 +167,7 @@ function SinLimite {
   Write-Host "Deja esta ventana abierta (puedes minimizarla). C = cancelar"
   Write-Host ''
   $ultimo = -1
+  IniciarRegistro 'Sin límite'
   while ($true) {
     if ([Console]::KeyAvailable -and (Tecla) -eq 'c') { break }
     $t = $reloj.Elapsed
@@ -142,8 +176,10 @@ function SinLimite {
       $bloque = [math]::Floor($t.TotalMinutes / 15)
       if ($bloque -ne $ultimo) { Write-Host "Tiempo encendida: $txt"; $ultimo = $bloque }
     } else { Write-Host -NoNewline "`rTiempo encendida: $txt   " }
+    if (((Get-Date) - $script:guardado).TotalSeconds -ge 30) { Registrar }
     Start-Sleep -Milliseconds 250
   }
+  Registrar
   $null = $api::SetThreadExecutionState([uint32]2147483648)
 }
 
@@ -157,6 +193,7 @@ function Contar($horas) {
   Write-Host "Al terminar: $($acciones[$cfg.Accion])"
   Write-Host "Teclas: P = pausar, + = añadir 30 min, C = cancelar`n"
   $pausa = $null; $avisado = $false; $ultimo = -1
+  IniciarRegistro "Temporizador $horas h"
   while ($true) {
     if ([Console]::KeyAvailable) {
       switch (Tecla) {
@@ -168,7 +205,7 @@ function Contar($horas) {
           if ($pausa -eq $null) { $fin = $fin.AddMinutes(30) } else { $pausa = $pausa.Add([timespan]::FromMinutes(30)) }
           $avisado = $false; $ultimo = -1; Write-Host "`nAñadidos 30 minutos."
         }
-        'c' { $null = $api::SetThreadExecutionState([uint32]2147483648); return }
+        'c' { Registrar; $null = $api::SetThreadExecutionState([uint32]2147483648); return }
       }
     }
     if ($pausa -eq $null) {
@@ -183,8 +220,10 @@ function Contar($horas) {
         Write-Host "`nAVISO: quedan menos de $($cfg.Aviso) minutos."; Pitido 2; $avisado = $true
       }
     }
+    if (((Get-Date) - $script:guardado).TotalSeconds -ge 30) { Registrar }
     Start-Sleep -Milliseconds 250
   }
+  Registrar
   Terminar
 }
 
@@ -198,6 +237,7 @@ while ($true) {
   Write-Host "  7. Otra duración"
   Write-Host "  8. Configuración"
   Write-Host "  9. Ver componentes"
+  Write-Host "  H. Historial de uso"
   Write-Host "  0. Salir`n"
   Write-Host "Al terminar: $($acciones[$cfg.Accion]). Pulsa un número."
   $k = Tecla
@@ -212,5 +252,6 @@ while ($true) {
   }
   elseif ($k -eq '8') { Configurar }
   elseif ($k -eq '9') { Componentes }
+  elseif ($k -eq 'h') { VerHistorial }
   elseif ($k -eq '0') { break }
 }

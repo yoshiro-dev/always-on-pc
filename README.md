@@ -22,3 +22,4 @@ Si Windows bloquea el archivo: clic derecho > Propiedades > **Desbloquear**.
 - Requiere Windows PowerShell (incluido en Windows 11).
 - Evita la suspensión por inactividad; no impide reinicios de Windows Update.
 - La configuración se guarda en `%APPDATA%\MantenerPC.json`.
+- Historial de uso (tecla H).
